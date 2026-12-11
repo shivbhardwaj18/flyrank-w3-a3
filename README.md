@@ -226,6 +226,9 @@ Visit `http://localhost:8000/docs` while the server is running to explore and te
 - `Stage 4: explored SQLite` — Direct SQL queries against `tasks.db` (`docs/stage4_queries.sql`) and live API reflection check
 - `Stage 5: database documentation` — Updated `README.md` for SQLite architecture, setup, and verification
 
+### Assignment 3 (W1/W3 A3 — Containerized PostgreSQL & Docker Compose)
+- `Stage 0: Postgres in Docker + gitignore` — Run PostgreSQL in Docker (`docker run --name taskdb -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=tasks -p 5432:5432 -v taskdata:/var/lib/postgresql/data -d postgres:16-alpine`) and ensure `.env` is ignored in `.gitignore`
+
 ---
 
 ## 12. License & Attribution
