@@ -7,6 +7,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictBool, field_validator, model_validator
 
+from repository import repo
+
 DB_PATH = Path(__file__).resolve().parent / "tasks.db"
 
 SEED_TASKS = [
@@ -59,6 +61,7 @@ def init_db() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    repo.init_db()
     init_db()
     yield
 
