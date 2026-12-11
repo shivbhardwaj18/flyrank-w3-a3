@@ -211,12 +211,10 @@ def read_health():
     response_model=List[TaskResponse],
     tags=["Tasks"],
     summary="Get All Tasks",
-    description="Returns the full list of tasks stored in the SQLite database."
+    description="Returns the full list of tasks stored in the PostgreSQL database."
 )
 def get_tasks():
-    with get_connection() as conn:
-        rows = conn.execute("SELECT id, title, done FROM tasks ORDER BY id").fetchall()
-    return [row_to_task(row) for row in rows]
+    return repo.list_tasks()
 
 
 @app.get(
@@ -230,17 +228,13 @@ def get_tasks():
     description="Returns a single task by its integer ID. Returns 404 if not found."
 )
 def get_task(id: int):
-    with get_connection() as conn:
-        row = conn.execute(
-            "SELECT id, title, done FROM tasks WHERE id = ?",
-            (id,),
-        ).fetchone()
-    if row is None:
+    task = repo.get_task(id)
+    if task is None:
         return JSONResponse(
             status_code=404,
             content={"error": f"Task {id} not found"}
         )
-    return row_to_task(row)
+    return task
 
 
 @app.post(
