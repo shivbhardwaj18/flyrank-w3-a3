@@ -1,7 +1,5 @@
-import sqlite3
-from contextlib import asynccontextmanager, contextmanager
-from pathlib import Path
-from typing import Iterator, List, Optional
+from contextlib import asynccontextmanager
+from typing import List, Optional
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -9,67 +7,17 @@ from pydantic import BaseModel, Field, StrictBool, field_validator, model_valida
 
 from repository import repo
 
-DB_PATH = Path(__file__).resolve().parent / "tasks.db"
-
-SEED_TASKS = [
-    ("Learn Python", 0),
-    ("Learn FastAPI", 0),
-    ("Build CRUD API", 1),
-]
-
-
-@contextmanager
-def get_connection() -> Iterator[sqlite3.Connection]:
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
-
-
-def row_to_task(row: sqlite3.Row) -> dict:
-    return {
-        "id": row["id"],
-        "title": row["title"],
-        "done": bool(row["done"]),
-    }
-
-
-def init_db() -> None:
-    with get_connection() as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS tasks (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                done BOOLEAN NOT NULL DEFAULT 0
-            )
-            """
-        )
-        count = conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
-        if count == 0:
-            conn.executemany(
-                "INSERT INTO tasks (title, done) VALUES (?, ?)",
-                SEED_TASKS,
-            )
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     repo.init_db()
-    init_db()
     yield
 
 
 app = FastAPI(
     title="Task Management CRUD API",
-    description="FlyRank Backend Track — W3 A2: Task Management CRUD API backed by SQLite.",
-    version="2.0.0",
+    description="FlyRank Backend Track — W3 A3: Task Management CRUD API backed by PostgreSQL in Docker.",
+    version="3.0.0",
     lifespan=lifespan,
 )
 
@@ -250,16 +198,8 @@ def get_task(id: int):
     description="Creates a new task. Automatically assigns next available ID and sets done to false."
 )
 def create_task(payload: TaskCreate):
-    with get_connection() as conn:
-        cursor = conn.execute(
-            "INSERT INTO tasks (title, done) VALUES (?, ?)",
-            (payload.title, 0),
-        )
-        row = conn.execute(
-            "SELECT id, title, done FROM tasks WHERE id = ?",
-            (cursor.lastrowid,),
-        ).fetchone()
-    return JSONResponse(status_code=201, content=row_to_task(row))
+    created = repo.create_task(payload.title)
+    return JSONResponse(status_code=201, content=created)
 
 
 @app.put(
@@ -275,27 +215,13 @@ def create_task(payload: TaskCreate):
     description="Updates title and/or done status of an existing task by ID."
 )
 def update_task(id: int, payload: TaskUpdate):
-    with get_connection() as conn:
-        existing = conn.execute(
-            "SELECT id, title, done FROM tasks WHERE id = ?",
-            (id,),
-        ).fetchone()
-        if existing is None:
-            return JSONResponse(
-                status_code=404,
-                content={"error": f"Task {id} not found"}
-            )
-        new_title = payload.title if payload.title is not None else existing["title"]
-        new_done = int(payload.done) if payload.done is not None else existing["done"]
-        conn.execute(
-            "UPDATE tasks SET title = ?, done = ? WHERE id = ?",
-            (new_title, new_done, id),
+    updated = repo.update_task(id, title=payload.title, done=payload.done)
+    if updated is None:
+        return JSONResponse(
+            status_code=404,
+            content={"error": f"Task {id} not found"}
         )
-        updated = conn.execute(
-            "SELECT id, title, done FROM tasks WHERE id = ?",
-            (id,),
-        ).fetchone()
-    return row_to_task(updated)
+    return updated
 
 
 @app.delete(
@@ -310,9 +236,8 @@ def update_task(id: int, payload: TaskUpdate):
     description="Deletes a task by ID. Returns HTTP 204 with an empty body."
 )
 def delete_task(id: int):
-    with get_connection() as conn:
-        cursor = conn.execute("DELETE FROM tasks WHERE id = ?", (id,))
-    if cursor.rowcount == 0:
+    deleted = repo.delete_task(id)
+    if not deleted:
         return JSONResponse(
             status_code=404,
             content={"error": f"Task {id} not found"}
